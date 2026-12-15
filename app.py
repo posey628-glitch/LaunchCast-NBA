@@ -10,8 +10,8 @@ from data import sources
 
 st.set_page_config(page_title="LaunchCast NBA", page_icon="🏀", layout="wide")
 st.title("🏀 LaunchCast NBA")
-st.caption("Two-sided (offense × defense) NBA prop analysis. Phase 2 — data layer live. "
-           "Projections are principled starting points; not yet validated (season starts Oct).")
+st.caption("Two-sided (offense × defense) NBA prop analysis. "
+           "Projections are principled starting points; not yet calibrated.")
 
 # Owner mode (same pattern as MLB/NFL)
 OWNER_KEY = ""
@@ -39,14 +39,7 @@ st.write(f"Season: **{season}**")
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _cached_essential(season_key: str):
-    """Reads the gist cached by the GitHub Action FIRST (reliable — nba.com data
-    fetched from GitHub's IPs). Falls back to a direct fetch only if the gist
-    isn't set up yet. Cached hourly so we never hammer anything."""
-    gist_pic = fetcher.fetch_from_gist()
-    if gist_pic and gist_pic.get("offense") is not None:
-        return gist_pic
-    # gist not configured / empty → try direct (may be slow/blocked)
-    return fetcher.fetch_essential(season_key)
+    return fetcher.load_slate(season_key)
 
 
 col1, col2 = st.columns([1, 1])
@@ -55,15 +48,15 @@ with col1:
 with col2:
     if st.button("Clear cache / retry"):
         _cached_essential.clear()
-        st.session_state.pop("_picture", None)
+        do_fetch = True
 
 if do_fetch:
     with st.spinner("Pulling player + defense data (fast, cached)…"):
         try:
-            picture = _cached_essential(fetcher.last_completed_season())
+            picture = _cached_essential(season)
             st.session_state["_picture"] = picture
-        except Exception as e:
-            st.error(f"Fetch failed: {type(e).__name__}: {e}")
+        except Exception:
+            st.error("Current data unavailable. Any previously loaded slate is retained.")
             picture = None
     if picture:
         ok = picture.get("fetched_ok", {})
@@ -73,14 +66,14 @@ if do_fetch:
             st.success(f"Fetched: {', '.join(got)} (season {picture.get('season')})")
         if missing:
             st.warning(f"Unavailable: {', '.join(missing)}")
-        ferr = picture.get("fetch_errors") or {}
-        if ferr:
-            with st.expander("Why did some fetches fail? (real errors)", expanded=True):
-                for ep, msg in ferr.items():
-                    st.text(f"{ep}: {msg}")
 
 picture = st.session_state.get("_picture")
-if picture and picture.get("offense") is not None:
+if picture and picture.get("season") == season and picture.get("offense") is not None:
+    st.caption(f"Source: {picture['source']} · {picture.get('fetched_at', 'Live fetch')}")
+    if picture.get("stale"):
+        st.warning("Refresh unavailable. Showing the last verified snapshot.")
+    if picture.get("team_opponent") is None:
+        st.warning("Opponent data unavailable. Using league averages.")
     off = picture["offense"]
     st.write(f"{len(off)} players loaded. Pick a player to see two-sided projections.")
     if "PLAYER_NAME" in off.columns:
@@ -99,7 +92,7 @@ if picture and picture.get("offense") is not None:
                 for s, d in proj["projections"].items()]
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 else:
-    st.info("Click 'Fetch league data' to load the slate. (Requires open network — works on Streamlit Cloud.)")
+    st.info("Click 'Fetch league data' to load the slate.")
 
 if owner_mode:
     st.divider()

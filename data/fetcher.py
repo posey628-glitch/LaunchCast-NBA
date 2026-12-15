@@ -19,7 +19,7 @@ the health panel shows what's actually working.
 the documented nba_api interface + defensive handling; confirmed live on Cloud.
 """
 from __future__ import annotations
-from . import sources
+from . import sources, snapshot
 
 
 # Current season string helper (nba_api format "2024-25")
@@ -302,6 +302,8 @@ def fetch_from_gist() -> dict:
         if f.get("truncated") and f.get("raw_url"):
             content = requests.get(f["raw_url"], timeout=15).text
         data = json.loads(content)
+        if not snapshot.complete(data, current_season()):
+            return {}
         picture = {
             "season": data.get("season"),
             "source": "gist (nba.com via GitHub Action)",
@@ -317,7 +319,7 @@ def fetch_from_gist() -> dict:
         }
         return picture
     except Exception as e:
-        return {"_error": f"{type(e).__name__}: {e}"}
+        return {"_error": type(e).__name__}
 
 
 # ── API-NBA offense fetch (the working cloud-friendly source) ─────────────────
@@ -381,3 +383,24 @@ def _num(v):
         return float(v) if v is not None else 0.0
     except Exception:
         return 0.0
+
+
+def load_slate(season):
+    """Use a verified cache, then live NBA data, then the last good slate."""
+    cached = fetch_from_gist()
+    available = cached.get("season") == season and cached.get("offense") is not None
+    if available and 0 <= snapshot.age_hours(cached) <= 36:
+        return cached
+    players = fetch_player_offense(season)
+    teams = fetch_team_opponent(season) if players is not None else None
+    if players is not None:
+        records = {"season": season, "offense": players.to_dict("records"),
+                   "team_opponent": teams.to_dict("records") if teams is not None else []}
+        full = snapshot.complete(records, season)
+        if full or (not available and snapshot.valid(records, season)):
+            return {"season": season, "source": "stats.nba.com", "offense": players,
+                    "team_opponent": teams if full else None,
+                    "fetched_ok": {"offense": True, "team_opponent": full}}
+    if available:
+        return dict(cached, stale=True)
+    raise RuntimeError("No verified current-season slate")

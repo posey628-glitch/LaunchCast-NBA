@@ -55,7 +55,7 @@ def nba_api_available() -> bool:
 LAST_ERRORS: dict = {}
 
 
-def fetch_nba_endpoint(endpoint_cls_name: str, retries: int = 1, **kwargs):
+def fetch_nba_endpoint(endpoint_cls_name: str, retries: int = 3, **kwargs):
     """Generic throttled+retried fetch of any nba_api stats endpoint by name.
     Returns the first DataFrame, or None on failure. On failure, records WHY in
     LAST_ERRORS[endpoint_cls_name] so the app can show the real cause.
