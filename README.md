@@ -49,3 +49,19 @@ the same tests. Only a passing prior application and unchanged main allow a
 forward recovery commit. The workflow does not roll back external services,
 credentials, repository history or Gist revisions. Check the deployed app
 separately after a release. A green build alone cannot verify its connection.
+
+## Walk-forward evaluation
+
+Run `python -m scripts.backtest --year 2027` for the 2026–27 season.
+The year is the season's ending year. Each forecast uses only earlier game
+dates, after five prior player appearances and five prior opponent games.
+The comparison is the player's running per-game mean. These reconstructed
+forecasts use final box scores, which can include later stat corrections.
+
+Optional `--lines path/to/lines.csv` grades historical half-point lines.
+Supply one row per ESPN game ID, ESPN athlete ID and uppercase stat.
+Columns are `game_id,athlete_id,stat,line,recorded_at,tier`. Use ISO 8601
+pregame timestamps with UTC offsets and tiers assigned before tipoff.
+The report compares observed overs to model probabilities and gives Brier
+scores by tier. It does not measure profit or adjust the production model.
+Keep the input CSV private.

@@ -50,3 +50,16 @@ prove it with data before trusting it.
 3. Minutes volatility (rest/blowout/injury) — the biggest prop factor; needs
    live injury/rotation news, which is late-breaking (like MLB lineups).
 4. Rate limiting — the data layer's central engineering challenge.
+
+## December 2026 verification update
+
+- Phases 2–5: current-season player and opponent aggregates, daily refresh,
+  cache failover, and all seven UI projections are exercised in CI. Deployed
+  Streamlit connectivity and defender tracking remain separate checks.
+- Phase 6: walk-forward error evaluation and tier scoring are implemented.
+  No historical market lines were supplied. The first 2026–27 evaluation
+  through December 14 included 6,010 player-games. The raw player mean
+  had lower mean absolute error for all seven stats. Points MAE was 4.615
+  for the baseline and 5.142 for the model.
+- Phase 7: no calibration or model promotion until a separate held-out period
+  and actual historical lines support it.

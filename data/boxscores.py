@@ -24,7 +24,7 @@ def download(kind, year):
 
 
 def aggregate(players, teams, year):
-    p = players.query("season == @year and season_type == 2 and did_not_play == False")
+    p = players.query("season == @year and season_type == 2 and did_not_play == False").dropna(subset=["minutes"])
     t = teams.query("season == @year and season_type == 2")
     if (t.empty or set(p.game_id) != set(t.game_id)
             or not t.groupby("game_id").size().eq(2).all()

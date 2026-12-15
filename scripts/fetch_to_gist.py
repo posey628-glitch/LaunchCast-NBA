@@ -35,6 +35,7 @@ def fetch(season):
     player_cols = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "GP", "MIN", *STATS]
     team_cols = ["TEAM_ID", "TEAM_NAME", "GP", *("OPP_" + k for k in STATS)]
     return {
+        "schema": 2,
         "season": season,
         "season_year": int(season[:4]),
         "source": source,
@@ -84,7 +85,7 @@ def refresh():
         old = json.loads(previous)
     except ValueError:
         old = {}
-    if complete(old, season) and 0 <= age_hours(old) < 18:
+    if complete(old, season) and old.get("schema") == 2 and 0 <= age_hours(old) < 18:
         print("Recent verified cache", season, len(old["offense"]))
         return
     data = fetch(season)
