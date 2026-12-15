@@ -46,12 +46,6 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          set -eu
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          git restore --source="$BEFORE" --staged --worktree -- app.py data core ui requirements.txt ':!**/test_*.py'
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Restore last passing app after repeated regression on $GITHUB_SHA"
-          git push origin HEAD:main
+          bash scripts/restore_application.sh
           echo "::error::Application restored after repeated test failures"
           exit 1
