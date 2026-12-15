@@ -1,7 +1,7 @@
 name: Fetch NBA data to gist
 on:
   schedule:
-    - cron: '17 11 * * *'
+    - cron: '31 18 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +12,7 @@ jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -26,3 +27,7 @@ jobs:
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           GIST_ID: ${{ secrets.GIST_ID }}
         run: python -m scripts.fetch_to_gist
+      - name: Check public read and Streamlit projection rendering
+        env:
+          GIST_ID: ${{ secrets.GIST_ID }}
+        run: python -m scripts.verify_slate

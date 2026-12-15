@@ -55,48 +55,13 @@ folder. If uploading one at a time, type the path in the filename box (e.g.
 4. Click Deploy.
 
 ════════════════════════════════════════════════════════════
-## STEP 4 — Add the owner secret
-════════════════════════════════════════════════════════════
-1. In the deployed app: Manage app → Settings → Secrets
-2. Add one line:
-      owner_key = "Posey628628!"
-3. Save.
+## STEP 4 — Configure Streamlit secrets
 
-════════════════════════════════════════════════════════════
-## STEP 5 — Test it
-════════════════════════════════════════════════════════════
-1. Open the app. It should load with the 🏀 LaunchCast NBA title.
-2. Click "Check sources" under Data source health — on Cloud, nba_com_reachable
-   should be true. (In a blocked network it'd be false — that's why we test on Cloud.)
-3. Click "Fetch league data" — it pulls offense + defense (throttled). It'll show
-   what fetched OK and what didn't.
-4. Pick a player + opponent → see two-sided projections for all 7 stats.
+Set `nba_gist_id` to the same Gist identifier used by the refresh job.
+Use a unique private `owner_key` for optional diagnostics. Rotate any value
+previously copied from this guide. Keep API keys and write tokens out of the app.
 
-Owner login: bookmark  https://YOUR-NBA-URL/?owner=Posey628628!
+## STEP 5 — Check the release
 
-════════════════════════════════════════════════════════════
-## WHAT WORKS NOW vs WHAT'S NEXT
-════════════════════════════════════════════════════════════
-WORKS NOW (Phase 2):
-  - Multi-source data layer (nba_api primary + balldontlie fallback + health panel)
-  - Comprehensive fetch: offense, advanced, team defense, opponent-allowed,
-    defense-vs-position, matchups, hustle — ALL stat categories
-  - Two-sided projections (offense rate × defense faced × pace × minutes) for
-    pts/reb/ast/fg3m/stl/blk/tov, each transparent with its matchup multiplier
-
-NOT YET (honest):
-  - Projections are PRINCIPLED STARTING POINTS, not validated — season starts Oct
-  - No metric WEIGHTING yet (that's learned from real results, like MLB)
-  - No prop-line integration / tiers / backtesting yet (later phases)
-  - Live fetching only verified once you deploy (stats.nba.com is blocked from the
-    build environment, works on Cloud)
-
-════════════════════════════════════════════════════════════
-## IMPORTANT HONESTY
-════════════════════════════════════════════════════════════
-I could NOT live-test the NBA data fetches — stats.nba.com is blocked from the
-build container (same as MLB Statcast/NFL nflverse). The code is written to the
-documented nba_api interface with defensive error handling and passes all logic
-tests, but the FIRST real fetch happens when YOU deploy. If a fetch errors, send
-me the message and I'll fix it — the structure is sound; any issue will be a
-specific fixable detail, not a fundamental problem.
+Follow the verification steps in README.md. Check the season, source, date,
+player count, and opponent list. Avoid sharing login URLs or secret values.

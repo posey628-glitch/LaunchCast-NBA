@@ -87,3 +87,45 @@ def test_live_ui(monkeypatch, slate):
     assert not app.exception
     assert len(app.selectbox[1].options) == 30
     assert len(app.dataframe[0].value) == 7
+
+
+def test_game_aggregation():
+    from data.boxscores import aggregate
+    common = dict(game_id=10, season=2027, season_type=2, game_date="2026-12-10",
+                  rebounds=1, assists=2, blocks=1, steals=1, turnovers=1,
+                  three_point_field_goals_made=0)
+    players = pd.DataFrame([dict(common, athlete_id=i, team_id=i, minutes=24,
+                                 athlete_display_name=str(i), did_not_play=i == 3,
+                                 points=10) for i in (1, 2, 3)])
+    teams = pd.DataFrame([dict(common, team_id=i, opponent_team_id=3-i,
+                               opponent_team_display_name=str(3-i), team_score=100+i,
+                               total_rebounds=40, total_turnovers=12) for i in (1, 2)])
+    offense, defense, through = aggregate(players, teams, 2027)
+    assert len(offense) == 2 and through == "2026-12-10"
+    assert defense.set_index("TEAM_ID").loc[1, "OPP_PTS"] == 102
+    with pytest.raises(ValueError):
+        aggregate(pd.concat([players, players]), teams, 2027)
+    with pytest.raises(ValueError):
+        aggregate(players, teams.iloc[:1], 2027)
+    players.loc[0, "assists"] = float("nan")
+    with pytest.raises(ValueError):
+        aggregate(players, teams, 2027)
+
+
+def test_concurrent_change(monkeypatch, slate):
+    read = Mock(side_effect=[{}, {"nba_data.json": {"content": "other"}}])
+    monkeypatch.setattr(job, "gist", read)
+    monkeypatch.setattr(job, "fetch", lambda season: slate)
+    with pytest.raises(RuntimeError, match="Concurrent"):
+        job.refresh()
+    assert read.call_count == 2
+
+
+def test_reject_regression(monkeypatch, slate):
+    old = json.loads(json.dumps(slate))
+    old["fetched_at"] = "2000-01-01"
+    old["team_opponent"][0]["GP"] += 1
+    monkeypatch.setattr(job, "gist", lambda: {"nba_data.json": {"content": json.dumps(old)}})
+    monkeypatch.setattr(job, "fetch", lambda season: slate)
+    with pytest.raises(ValueError, match="regressed"):
+        job.refresh()

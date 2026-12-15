@@ -26,3 +26,7 @@ jobs:
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           GIST_ID: ${{ secrets.GIST_ID }}
         run: python -m scripts.fetch_to_gist
+      - name: Check public read and Streamlit projection rendering
+        env:
+          GIST_ID: ${{ secrets.GIST_ID }}
+        run: python -m scripts.verify_slate

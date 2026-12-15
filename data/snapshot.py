@@ -13,7 +13,7 @@ def valid(data, season):
         if len({p["PLAYER_ID"] for p in players}) != len(players):
             return False
         teams = {p["TEAM_ID"] for p in players}
-        if len(teams) < 30 or len(players) < 240:
+        if len(teams) != 30 or len(players) < 240:
             return False
         for p in players:
             if not p["PLAYER_NAME"].strip() or not 1 <= p["GP"] <= 110:
@@ -45,7 +45,7 @@ def complete(data, season):
         ids = {t["TEAM_ID"] for t in opponents}
         return (len(ids) == len(opponents) == 30
                 and ids == {p["TEAM_ID"] for p in data["offense"]}
-                and all(t["TEAM_NAME"].strip() and 0 < t["OPP_PTS"] <= 200
+                and all(1 <= t["GP"] <= 90 and t["TEAM_NAME"].strip() and 0 < t["OPP_PTS"] <= 200
                         and all(0 <= t["OPP_" + k] <= 200 for k in STATS)
                         for t in opponents))
     except (KeyError, TypeError, AttributeError):

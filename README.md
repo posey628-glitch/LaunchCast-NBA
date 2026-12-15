@@ -22,22 +22,30 @@ Clean, modular (mirrors the NFL app):
 - `data/matchup.py` — assembles per-player-per-opponent projections
 - `app.py` — the Streamlit UI
 
-## Data
-Primary source: **nba_api** (stats.nba.com). Backup: **balldontlie**. The data
-layer throttles, caches, retries, and falls back so a single flaky source never
-breaks the app. A health panel shows which sources are live.
+## Data and verification
 
-## Status — honest
-**Not yet validated.** The NBA season starts in October; until real games grade
-it, the projections are *principled starting points* (league averages + sensible
-matchup adjustments), not tuned numbers with a proven edge. Metric weighting and
-prop-line tiers come later, evidence-first — the same discipline as MLB/NFL.
+Use Python 3.11. Install with `python -m pip install -r requirements.txt pytest`,
+run `python -m pytest -q`, then `python -m streamlit run app.py`.
+Click Fetch league data, change opponents and confirm all seven rows render.
+Model probabilities remain uncalibrated.
 
-## Setup
-See `SETUP_GUIDE_NBA.md` for step-by-step deployment. In short: deploy on
-Streamlit Cloud with **Python 3.11** (Advanced settings), add an `owner_key`
-secret, and open it.
+At 18:31 UTC daily, the main branch refresh reads regular-season ESPN player
+and team box scores from [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data/releases).
+It falls back to NBA Stats. Neither source uses the API-NBA daily allowance.
+The job uses GIST_ID and GIST_TOKEN only for the snapshot step. Use the same
+identifier as Streamlit's nba_gist_id. The app reads the Gist, then tries NBA
+Stats directly and can retain stale verified results with a warning.
 
-## Owner login
-Bookmark `https://YOUR-APP-URL/?owner=YOUR_KEY` to open straight into owner mode
-(avoids the load-then-reload).
+The job skips complete snapshots younger than 18 hours. Check the Actions
+summary and log for the season, through date and verified counts. A failed
+fetch leaves the last snapshot intact. Gist revisions retain prior content.
+Do not paste tokens, owner links or Gist identifiers into issues.
+
+## Release checks
+
+Review the regression checks before merging. After a main change the recovery
+workflow repeats failing tests and compares the prior application against
+the same tests. Only a passing prior application and unchanged main allow a
+forward recovery commit. The workflow does not roll back external services,
+credentials, repository history or Gist revisions. Check the deployed app
+separately after a release. A green build alone cannot verify its connection.

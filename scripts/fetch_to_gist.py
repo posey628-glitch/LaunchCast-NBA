@@ -3,7 +3,7 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import requests
 
@@ -17,6 +17,10 @@ def fetch(season):
         players, teams, through = boxscores.aggregate(
             boxscores.download("player", year), boxscores.download("team", year), year)
         source = "ESPN via SportsDataverse"
+        today = date.today()
+        lag = (today - date.fromisoformat(through)).days
+        if lag < 0 or (today.month in (10, 11, 12, 1, 2, 3, 4) and lag > 10):
+            raise ValueError("Outdated games")
         if not complete({"season": season, "offense": players.to_dict("records"),
                          "team_opponent": teams.to_dict("records")}, season):
             raise ValueError("Invalid box scores")
@@ -93,8 +97,11 @@ def refresh():
     if content(gist()) != previous:
         raise RuntimeError("Concurrent edit")
     gist({"files": {"nba_data.json": {"content": encoded}}})
-    if content(gist()) != encoded:
+    readback = content(gist())
+    if readback != encoded:
         raise RuntimeError("Readback mismatch")
+    if not complete(json.loads(readback), season):
+        raise RuntimeError("Invalid readback")
     print("Verified Gist update", season, len(data["offense"]), "players",
           len(data["team_opponent"]), "teams")
 
@@ -104,5 +111,5 @@ if __name__ == "__main__":
         refresh()
     except Exception as exc:
         # Requests exceptions can include the private Gist URL.
-        raise SystemExit("Refresh failed at " + exc.__traceback__.tb_next.tb_frame.f_code.co_name
-                         + " (" + type(exc).__name__ + ")") from None
+        reason = str(exc) if type(exc) is RuntimeError else type(exc).__name__
+        raise SystemExit("Refresh failed: " + reason) from None

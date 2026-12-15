@@ -306,7 +306,8 @@ def fetch_from_gist() -> dict:
             return {}
         picture = {
             "season": data.get("season"),
-            "source": "gist (nba.com via GitHub Action)",
+            "source": "Gist · " + str(data.get("source", "NBA")),
+            "through": data.get("through"),
             "fetched_at": data.get("fetched_at"),
         }
         off = data.get("offense") or []

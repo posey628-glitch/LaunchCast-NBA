@@ -70,6 +70,8 @@ if do_fetch:
 picture = st.session_state.get("_picture")
 if picture and picture.get("season") == season and picture.get("offense") is not None:
     st.caption(f"Source: {picture['source']} · {picture.get('fetched_at', 'Live fetch')}")
+    if picture.get("through"):
+        st.caption(f"Games through {picture['through']}")
     if picture.get("stale"):
         st.warning("Refresh unavailable. Showing the last verified snapshot.")
     if picture.get("team_opponent") is None:
