@@ -7,21 +7,34 @@ from datetime import datetime, timezone
 
 import requests
 
-from data import fetcher
+from data import fetcher, boxscores
 from data.snapshot import STATS, age_hours, complete
 
 
 def fetch(season):
-    players = fetcher.fetch_player_offense(season)
-    teams = fetcher.fetch_team_opponent(season)
-    if players is None or teams is None:
-        raise RuntimeError("NBA endpoint unavailable")
+    year = int(season[:4]) + 1
+    try:
+        players, teams, through = boxscores.aggregate(
+            boxscores.download("player", year), boxscores.download("team", year), year)
+        source = "ESPN via SportsDataverse"
+        if not complete({"season": season, "offense": players.to_dict("records"),
+                         "team_opponent": teams.to_dict("records")}, season):
+            raise ValueError("Invalid box scores")
+    except (KeyError, ValueError, RuntimeError, TypeError, AttributeError) as exc:
+        print("Box scores unavailable, trying NBA Stats", type(exc).__name__)
+        players = fetcher.fetch_player_offense(season)
+        teams = fetcher.fetch_team_opponent(season)
+        source, through = "stats.nba.com", None
+        if players is None or teams is None:
+            raise RuntimeError("NBA endpoint unavailable")
+    print("Source", source, "through", through, flush=True)
     player_cols = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "GP", "MIN", *STATS]
     team_cols = ["TEAM_ID", "TEAM_NAME", "GP", *("OPP_" + k for k in STATS)]
     return {
         "season": season,
         "season_year": int(season[:4]),
-        "source": "stats.nba.com",
+        "source": source,
+        "through": through,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "offense": players[player_cols].to_dict("records"),
         "team_opponent": teams[team_cols].to_dict("records"),
@@ -73,8 +86,8 @@ def refresh():
     data = fetch(season)
     if not complete(data, season):
         raise ValueError("Incomplete snapshot")
-    if complete(old, season) and sum(p["GP"] for p in old["offense"]) > sum(
-            p["GP"] for p in data["offense"]):
+    if complete(old, season) and sum(p["GP"] for p in old["team_opponent"]) > sum(
+            p["GP"] for p in data["team_opponent"]):
         raise ValueError("Game count regressed")
     encoded = json.dumps(data, allow_nan=False, separators=(",", ":"))
     if content(gist()) != previous:
