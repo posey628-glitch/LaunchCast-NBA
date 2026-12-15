@@ -1,0 +1,57 @@
+name: Verify and recover application
+on:
+  push:
+    branches: [main]
+    paths: ['app.py', 'data/**', 'core/**', 'ui/**', 'requirements.txt']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      recover: ${{ steps.check.outputs.recover }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Compare repeatable regressions with the prior application
+        id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -eu
+          python -m pip install -r requirements.txt pytest
+          if python -m pytest -q || python -m pytest -q; then exit 0; fi
+          git restore --source="$BEFORE" -- app.py data core ui requirements.txt ':!**/test_*.py'
+          python -m venv /tmp/prior
+          /tmp/prior/bin/python -m pip install -r requirements.txt pytest
+          /tmp/prior/bin/python -m pytest -q
+          echo "recover=true" >> "$GITHUB_OUTPUT"
+  recover:
+    needs: verify
+    if: needs.verify.outputs.recover == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Restore only application paths if main is still unchanged
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -eu
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git restore --source="$BEFORE" --staged --worktree -- app.py data core ui requirements.txt ':!**/test_*.py'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Restore last passing app after repeated regression on $GITHUB_SHA"
+          git push origin HEAD:main
+          echo "::error::Application restored after repeated test failures"
+          exit 1
