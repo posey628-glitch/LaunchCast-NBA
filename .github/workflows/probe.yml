@@ -1,0 +1,25 @@
+name: Verify refresh access
+on:
+  push:
+    branches: [codex/safe-refresh]
+    paths: [scripts/check_refresh.py]
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10   # generous — Actions has no app-restart limit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: pip install requests==2.32.3
+      - name: Check read access
+        env:
+          APINBA_KEY: ${{ secrets.APINBA_KEY }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_ID: ${{ secrets.GIST_ID }}
+        run: python scripts/check_refresh.py
