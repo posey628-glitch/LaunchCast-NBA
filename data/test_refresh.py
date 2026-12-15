@@ -12,6 +12,7 @@ from scripts import fetch_to_gist as job
 @pytest.fixture
 def slate():
     return {
+        "schema": 2,
         "season": fetcher.current_season(),
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "offense": [
