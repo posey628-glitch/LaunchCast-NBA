@@ -5,7 +5,7 @@ pandas==2.2.3
 numpy==1.26.4
 scipy==1.13.1
 nba_api==1.7.0
-requests==2.32.3
+requests==2.34.2
 
 # PyArrow 26 requires NumPy 2 when rendering Streamlit tables.
 pyarrow==19.0.1
