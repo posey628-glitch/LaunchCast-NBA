@@ -1,0 +1,37 @@
+name: Check scheduled refresh
+on:
+  schedule:
+    - cron: '43 7 * * *'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require a successful scheduled refresh within 36 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run list --repo "$GITHUB_REPOSITORY" --branch main \
+            --workflow fetch-nba-data.yml --event schedule --limit 1 \
+            --json conclusion,createdAt,url > "$RUNNER_TEMP/scheduled.json"
+          python - "$RUNNER_TEMP/scheduled.json" <<'PY'
+          import datetime as dt
+          import json
+          import sys
+          from pathlib import Path
+
+          runs = json.loads(Path(sys.argv[1]).read_text())
+          if not runs:
+              raise SystemExit("No scheduled run found")
+          run = runs[0]
+          print(run["url"], run["conclusion"])
+          created = dt.datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00"))
+          age = dt.datetime.now(dt.timezone.utc) - created
+          if run["conclusion"] != "success" or not dt.timedelta() <= age <= dt.timedelta(hours=36):
+              raise SystemExit("No recent successful scheduled refresh. Check the daily job.")
+          PY
