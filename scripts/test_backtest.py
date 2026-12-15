@@ -48,3 +48,17 @@ def test_grade_pregame_lines():
     lines["recorded_at"] = "2026-12-06T21:00:00Z"
     with pytest.raises(ValueError, match="tipoff"):
         grade(frame, lines)
+
+
+def test_regular_season_excludes_special_events(monkeypatch):
+    from data import boxscores
+    p, t = sample()
+    calendar = pd.DataFrame({"id": [1, 2, 3, 4], "notes_headline": [
+        "NBA Cup Championship", "NBA All-Star - Round Robin", "NBA Cup - Group Play", None]})
+    t.loc[4, "total_turnovers"] = float("nan")
+    monkeypatch.setattr(boxscores, "download",
+                        lambda kind, year: {"player": p, "team": t, "schedule": calendar}[kind])
+    for table in boxscores.season_inputs(2027):
+        assert set(table.game_id) == {3, 4, 5, 6, 7}
+    for table in boxscores.season_inputs(2027, historical=True):
+        assert set(table.game_id) == {4, 5, 6, 7}

@@ -75,8 +75,7 @@ if __name__ == "__main__":
     parser.add_argument("--year", type=int, default=int(fetcher.current_season()[:4]) + 1)
     parser.add_argument("--lines", help="Historical pregame lines CSV")
     args = parser.parse_args()
-    frame = pd.DataFrame(forecasts(boxscores.download("player", args.year),
-                                   boxscores.download("team", args.year), args.year))
+    frame = pd.DataFrame(forecasts(*boxscores.season_inputs(args.year, historical=True), args.year))
     if frame.empty:
         raise SystemExit("No eligible games")
     print(frame.groupby("stat").agg(count=("error", "size"), mae=("error", "mean"),

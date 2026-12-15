@@ -15,7 +15,7 @@ def fetch(season):
     year = int(season[:4]) + 1
     try:
         players, teams, through = boxscores.aggregate(
-            boxscores.download("player", year), boxscores.download("team", year), year)
+            *boxscores.season_inputs(year), year)
         source = "ESPN via SportsDataverse"
         today = date.today()
         lag = (today - date.fromisoformat(through)).days
@@ -35,7 +35,7 @@ def fetch(season):
     player_cols = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "GP", "MIN", *STATS]
     team_cols = ["TEAM_ID", "TEAM_NAME", "GP", *("OPP_" + k for k in STATS)]
     return {
-        "schema": 2,
+        "schema": 3,
         "season": season,
         "season_year": int(season[:4]),
         "source": source,
@@ -85,7 +85,7 @@ def refresh():
         old = json.loads(previous)
     except ValueError:
         old = {}
-    if complete(old, season) and old.get("schema") == 2 and 0 <= age_hours(old) < 18:
+    if complete(old, season) and old.get("schema") == 3 and 0 <= age_hours(old) < 18:
         print("Recent verified cache", season, len(old["offense"]))
         return
     data = fetch(season)
@@ -93,7 +93,15 @@ def refresh():
         raise ValueError("Incomplete snapshot")
     if complete(old, season) and sum(p["GP"] for p in old["team_opponent"]) > sum(
             p["GP"] for p in data["team_opponent"]):
-        raise ValueError("Game count regressed")
+        # Schema 2 included the 2026 Cup final. NBA Stats independently
+        # confirmed these two teams have one fewer regular-season game.
+        before = {t["TEAM_ID"]: t["GP"] for t in old["team_opponent"]}
+        after = {t["TEAM_ID"]: t["GP"] for t in data["team_opponent"]}
+        correction = (season == "2026-27" and old.get("schema") == 2
+                      and sum(before.values()) == 762 and set(before) == set(after)
+                      and all(before[k] - after[k] == int(k in (2, 24)) for k in before))
+        if not correction:
+            raise ValueError("Game count regressed")
     encoded = json.dumps(data, allow_nan=False, separators=(",", ":"))
     if content(gist()) != previous:
         raise RuntimeError("Concurrent edit")

@@ -12,7 +12,7 @@ from scripts import fetch_to_gist as job
 @pytest.fixture
 def slate():
     return {
-        "schema": 2,
+        "schema": 3,
         "season": fetcher.current_season(),
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "offense": [
@@ -130,3 +130,25 @@ def test_reject_regression(monkeypatch, slate):
     monkeypatch.setattr(job, "fetch", lambda season: slate)
     with pytest.raises(ValueError, match="regressed"):
         job.refresh()
+
+
+def test_only_verified_cup_correction(monkeypatch, slate):
+    monkeypatch.setattr(fetcher, "current_season", lambda: "2026-27")
+    slate["season"] = "2026-27"
+    for t in slate["team_opponent"]:
+        t["GP"] = 25 + int(t["TEAM_ID"] < 10)
+    old = json.loads(json.dumps(slate))
+    old["schema"] = 2
+    for i in [2, 24]:
+        old["team_opponent"][i]["GP"] += 1
+    files = {"nba_data.json": {"content": json.dumps(old)}}
+
+    def gist(payload=None):
+        if payload:
+            files.update(payload["files"])
+        return files
+
+    monkeypatch.setattr(job, "gist", gist)
+    monkeypatch.setattr(job, "fetch", lambda season: slate)
+    job.refresh()
+    assert json.loads(files["nba_data.json"]["content"]) == slate

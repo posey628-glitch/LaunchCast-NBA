@@ -11,6 +11,9 @@ from .snapshot import STATS
 def download(kind, year):
     url = ("https://github.com/sportsdataverse/sportsdataverse-data/releases/download/"
            f"espn_nba_{kind}_boxscores/{kind}_box_{year}.csv")
+    if kind == "schedule":
+        url = ("https://github.com/sportsdataverse/sportsdataverse-data/releases/download/"
+               f"espn_nba_schedules/nba_schedule_{year}.csv")
     for attempt in range(3):
         try:
             response = requests.get(url, timeout=25)
@@ -52,3 +55,19 @@ def aggregate(players, teams, year):
     defense["GP"] = allowed.size()
     defense.index.name = "TEAM_ID"
     return offense.reset_index(), defense.reset_index(), str(t.game_date.max())
+
+
+def season_inputs(year, *, historical=False):
+    players = download("player", year)
+    teams = download("team", year)
+    schedule = download("schedule", year)
+    # ESPN classifies exhibitions and the Cup final as season type 2.
+    special = schedule.notes_headline.str.contains(
+        "NBA Cup Championship|All-Star|In-Season Tournament Championship", case=False, na=False)
+    excluded = set(schedule.loc[special, "id"])
+    if historical:
+        missing = teams.loc[(teams.season_type == 2) & teams.total_turnovers.isna(), "game_id"]
+        if len(missing):
+            print("Historical games excluded for incomplete turnovers:", missing.nunique())
+            excluded.update(missing)
+    return (players[~players.game_id.isin(excluded)], teams[~teams.game_id.isin(excluded)])

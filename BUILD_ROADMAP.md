@@ -63,3 +63,7 @@ prove it with data before trusting it.
   for the baseline and 5.142 for the model.
 - Phase 7: no calibration or model promotion until a separate held-out period
   and actual historical lines support it.
+
+The schedule filter now excludes the Cup final and All-Star games. For
+2025–26, the backtest excluded one incomplete game and evaluated 23,700
+player-games. Points MAE was 4.934 versus 4.696 for the baseline.
