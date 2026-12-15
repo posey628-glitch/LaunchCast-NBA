@@ -1,115 +1,95 @@
-"""
-scripts/fetch_to_gist.py — runs in GitHub Actions, fetches API-NBA → gist.
+"""Run with python -m scripts.fetch_to_gist. No metered API calls."""
+import json
+import os
+import re
+import time
+from datetime import datetime, timezone
 
-Uses API-NBA (api-sports.io), which works from GitHub's IPs (unlike stats.nba.com
-which blocks automated access everywhere). Free tier = 100 req/day; we use ~31
-calls (1 for teams + 30 for per-team player stats), well within budget. Caches
-the result to a gist the app reads.
-
-Env vars (from repo secrets):
-  APINBA_KEY  — your API-NBA / api-sports.io key
-  GIST_TOKEN  — GitHub PAT with 'gist' scope
-  GIST_ID     — the gist to write to
-"""
-import os, json, time, datetime
-from collections import defaultdict
 import requests
 
-def log(m): print(m, flush=True)
+from data import fetcher
+from data.snapshot import STATS, age_hours, complete
 
-APINBA_KEY = os.environ.get("APINBA_KEY", "")
 
-def apinba(path, params):
-    """Try direct api-sports.io host, then RapidAPI host."""
-    attempts = [
-        (f"https://v2.nba.api-sports.io/{path}", {"x-apisports-key": APINBA_KEY}),
-        (f"https://api-nba-v1.p.rapidapi.com/{path}",
-         {"x-rapidapi-key": APINBA_KEY, "x-rapidapi-host": "api-nba-v1.p.rapidapi.com"}),
-    ]
-    for url, headers in attempts:
+def fetch(season):
+    players = fetcher.fetch_player_offense(season)
+    teams = fetcher.fetch_team_opponent(season)
+    if players is None or teams is None:
+        raise RuntimeError("NBA endpoint unavailable")
+    player_cols = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "GP", "MIN", *STATS]
+    team_cols = ["TEAM_ID", "TEAM_NAME", "GP", *("OPP_" + k for k in STATS)]
+    return {
+        "season": season,
+        "season_year": int(season[:4]),
+        "source": "stats.nba.com",
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "offense": players[player_cols].to_dict("records"),
+        "team_opponent": teams[team_cols].to_dict("records"),
+    }
+
+
+def gist(payload=None):
+    gid = os.environ["GIST_ID"]
+    if not re.fullmatch("[a-fA-F0-9]+", gid):
+        raise ValueError("Invalid Gist identifier")
+    url = "https://api.github.com/gists/" + gid
+    for attempt in range(3):
         try:
-            r = requests.get(url, params=params, headers=headers, timeout=30)
+            r = requests.request("GET" if payload is None else "PATCH", url,
+                                 headers={"Authorization": "Bearer " + os.environ["GIST_TOKEN"]},
+                                 json=payload, timeout=25, allow_redirects=False)
             if r.status_code == 200:
-                d = r.json()
-                if isinstance(d, dict) and "response" in d:
-                    return d["response"]
-            else:
-                log(f"  {path} HTTP {r.status_code} @ {url.split('/')[2]}: {r.text[:80]}")
-        except Exception as e:
-            log(f"  {path} error @ {url.split('/')[2]}: {e}")
+                return r.json()["files"]
+            print("Gist HTTP", r.status_code)
+            if r.status_code < 500 and r.status_code != 429:
+                break
+        except requests.RequestException:
+            pass
+        if payload is not None:
+            break  # ambiguous write, reconcile via GET
+        time.sleep(2 ** attempt)
+    if payload is None:
+        raise RuntimeError("Gist read failed")
     return None
 
-def num(v):
-    try: return float(v) if v is not None else 0.0
-    except: return 0.0
 
-def min_f(m):
+def content(files):
+    entry = files.get("nba_data.json", {})
+    if entry.get("truncated"):
+        raise ValueError("Cannot compare truncated snapshot")
+    return entry.get("content", "")
+
+
+def refresh():
+    season = fetcher.current_season()
+    previous = content(gist())
     try:
-        if m is None: return 0.0
-        if ":" in str(m):
-            mm, ss = str(m).split(":")[:2]; return round(float(mm)+float(ss)/60,1)
-        return float(m)
-    except: return 0.0
+        old = json.loads(previous)
+    except ValueError:
+        old = {}
+    if complete(old, season) and 0 <= age_hours(old) < 18:
+        print("Recent verified cache", season, len(old["offense"]))
+        return
+    data = fetch(season)
+    if not complete(data, season):
+        raise ValueError("Incomplete snapshot")
+    if complete(old, season) and sum(p["GP"] for p in old["offense"]) > sum(
+            p["GP"] for p in data["offense"]):
+        raise ValueError("Game count regressed")
+    encoded = json.dumps(data, allow_nan=False, separators=(",", ":"))
+    if content(gist()) != previous:
+        raise RuntimeError("Concurrent edit")
+    gist({"files": {"nba_data.json": {"content": encoded}}})
+    if content(gist()) != encoded:
+        raise RuntimeError("Readback mismatch")
+    print("Verified Gist update", season, len(data["offense"]), "players",
+          len(data["team_opponent"]), "teams")
 
-def fetch():
-    now = datetime.date.today()
-    ys = now.year - 1 if now.month >= 10 else now.year - 2
-    season = ys
-    log(f"Fetching season {season} from API-NBA…")
-    out = {"season": f"{ys}-{str(ys+1)[-2:]}", "season_year": ys,
-           "fetched_at": datetime.datetime.utcnow().isoformat()}
-
-    teams = apinba("teams", {"league": "standard"}) or []
-    team_ids = [t.get("id") for t in teams if t.get("nbaFranchise") and not t.get("allStar")]
-    log(f"  {len(team_ids)} NBA teams")
-
-    agg = defaultdict(lambda: {"n":0,"PTS":0.,"REB":0.,"AST":0.,"FG3M":0.,
-                               "STL":0.,"BLK":0.,"TOV":0.,"MIN":0.,"NAME":None,"TEAM_ID":None})
-    for i, tid in enumerate(team_ids):
-        rows = apinba("players/statistics", {"team": tid, "season": season})
-        if rows:
-            for d in rows:
-                p = d.get("player") or {}
-                pid = p.get("id")
-                if pid is None: continue
-                a = agg[pid]; a["n"]+=1
-                a["PTS"]+=num(d.get("points")); a["REB"]+=num(d.get("totReb"))
-                a["AST"]+=num(d.get("assists")); a["FG3M"]+=num(d.get("tpm"))
-                a["STL"]+=num(d.get("steals")); a["BLK"]+=num(d.get("blocks"))
-                a["TOV"]+=num(d.get("turnovers")); a["MIN"]+=min_f(d.get("min"))
-                if a["NAME"] is None:
-                    a["NAME"]=f"{p.get('firstname','')} {p.get('lastname','')}".strip()
-                if a["TEAM_ID"] is None:
-                    a["TEAM_ID"]=(d.get("team") or {}).get("id")
-        time.sleep(0.3)  # be gentle on rate limit
-        if (i+1) % 10 == 0: log(f"  …{i+1}/{len(team_ids)} teams")
-
-    offense = []
-    for pid, a in agg.items():
-        n = max(1, a["n"])
-        offense.append({"PLAYER_ID":pid,"PLAYER_NAME":a["NAME"],"TEAM_ID":a["TEAM_ID"],
-            "GP":a["n"],"MIN":round(a["MIN"]/n,1),"PTS":round(a["PTS"]/n,1),
-            "REB":round(a["REB"]/n,1),"AST":round(a["AST"]/n,1),"FG3M":round(a["FG3M"]/n,1),
-            "STL":round(a["STL"]/n,1),"BLK":round(a["BLK"]/n,1),"TOV":round(a["TOV"]/n,1)})
-    out["offense"] = offense
-    out["team_opponent"] = []  # add later; offense is the core
-    log(f"  aggregated {len(offense)} players ✓")
-    return out
-
-def write_gist(data):
-    token = os.environ["GIST_TOKEN"]; gid = os.environ["GIST_ID"]
-    payload = {"files": {"nba_data.json": {"content": json.dumps(data)}}}
-    r = requests.patch(f"https://api.github.com/gists/{gid}",
-        headers={"Authorization": f"token {token}", "Accept": "application/vnd.github+json"},
-        json=payload, timeout=30)
-    r.raise_for_status()
-    log(f"Wrote {len(json.dumps(data))} bytes to gist ✓")
 
 if __name__ == "__main__":
-    if not APINBA_KEY:
-        log("ERROR: APINBA_KEY secret not set."); raise SystemExit(1)
-    data = fetch()
-    if not data.get("offense"):
-        log("WARNING: no player data — check API-NBA key / quota.")
-    write_gist(data)
-    log("Done.")
+    try:
+        refresh()
+    except Exception as exc:
+        # Requests exceptions can include the private Gist URL.
+        raise SystemExit("Refresh failed at " + exc.__traceback__.tb_next.tb_frame.f_code.co_name
+                         + " (" + type(exc).__name__ + ")") from None
