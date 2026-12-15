@@ -58,3 +58,12 @@ def test_restore(tmp_path, advanced):
     for path in paths:
         expected = "after" if path in ("data/test_data.py", "README.md") else "before"
         assert local("show", tip + ":" + path) == expected
+
+
+def test_only_guarded_recovery_job_can_push():
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/recovery.yml").read_text()
+    verify, recover = workflow.split("\n  recover:\n")
+    assert "contents: write" not in verify and "restore_application.sh" not in verify
+    assert 'echo "recover=true"' in verify and '/tmp/prior/bin/python -m pytest' in verify
+    assert "if: needs.verify.outputs.recover == 'true'" in recover
+    assert "bash scripts/restore_application.sh" in recover
